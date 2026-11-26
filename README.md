@@ -1,6 +1,6 @@
 # FastAPI Shop — microservices on AWS
 
-[![CI](https://github.com/Tim0fii/fastapi-shop-microservices/actions/workflows/ci.yml/badge.svg)](https://github.com/Tim0fii/fastapi-shop-microservices/actions/workflows/ci.yml)
+[![CI](https://github.com/Tim0fii/FastAPI-Pet-project/actions/workflows/ci.yml/badge.svg)](https://github.com/Tim0fii/FastAPI-Pet-project/actions/workflows/ci.yml)
 
 A small online shop built from four **FastAPI** microservices, each with its **own
 PostgreSQL database**, talking over **HTTP and events (SNS/SQS)**. Order placement is a
@@ -48,11 +48,11 @@ Every service also has `/health`, `/ready` (checks its DB), `/metrics` and OpenA
 Prerequisites: **Docker** (with Compose v2), **GNU make**, **[uv](https://docs.astral.sh/uv/)** ≥ 0.11 (only needed for tests/lint).
 
 ```bash
-git clone https://github.com/Tim0fii/fastapi-shop-microservices.git
+git clone https://github.com/Tim0fii/FastAPI-Pet-project.git
 ```
 
 ```bash
-cd fastapi-shop-microservices
+cd FastAPI-Pet-project
 ```
 
 ```bash
@@ -178,7 +178,7 @@ terraform -chdir=infra/terraform/bootstrap init
 ```
 
 ```bash
-terraform -chdir=infra/terraform/bootstrap apply -var github_repository=Tim0fii/fastapi-shop-microservices
+terraform -chdir=infra/terraform/bootstrap apply -var github_repository=Tim0fii/FastAPI-Pet-project
 ```
 
 Note the outputs: `state_bucket`, `ci_role_arn`, `deploy_role_arns`, `ecr_registry`.
@@ -190,11 +190,11 @@ Create the environments and make **production** require a reviewer (this is the 
 approval gate). Replace `<YOUR_GITHUB_USER_ID>` with `gh api user -q .id`.
 
 ```bash
-gh api -X PUT repos/Tim0fii/fastapi-shop-microservices/environments/staging
+gh api -X PUT repos/Tim0fii/FastAPI-Pet-project/environments/staging
 ```
 
 ```bash
-gh api -X PUT repos/Tim0fii/fastapi-shop-microservices/environments/production \
+gh api -X PUT repos/Tim0fii/FastAPI-Pet-project/environments/production \
   --input - <<< '{"reviewers":[{"type":"User","id":<YOUR_GITHUB_USER_ID>}]}'
 ```
 

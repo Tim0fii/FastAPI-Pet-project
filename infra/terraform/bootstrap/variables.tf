@@ -11,5 +11,5 @@ variable "project" {
 variable "github_repository" {
   description = "owner/name of the GitHub repository allowed to assume the CI roles"
   type        = string
-  default     = "Tim0fii/fastapi-shop-microservices"
+  default     = "Tim0fii/FastAPI-Pet-project"
 }
