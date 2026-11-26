@@ -30,6 +30,8 @@ class BaseServiceSettings(BaseSettings):
     db_password: SecretStr = SecretStr("postgres")
     db_pool_size: int = 5
     db_max_overflow: int = 5
+    # asyncpg sslmode; "require" in AWS (RDS enforces TLS), "disable"/"prefer" locally.
+    db_ssl: Literal["disable", "prefer", "require", "verify-full"] = "prefer"
 
     # --- auth -------------------------------------------------------------
     jwt_secret: SecretStr = SecretStr("")  # validated at app start (>= 32 chars)
@@ -65,4 +67,5 @@ class BaseServiceSettings(BaseSettings):
             host=self.db_host,
             port=self.db_port,
             database=self.db_name,
+            query={"ssl": self.db_ssl},
         ).render_as_string(hide_password=False)

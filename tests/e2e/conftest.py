@@ -4,6 +4,7 @@ Environment:
     E2E_BASE_URL     gateway URL (default http://localhost:8080)
     E2E_AWS_ENDPOINT LocalStack URL used by the idempotency test (default http://localhost:4566)
     E2E_ADMIN_EMAIL  an email listed in ADMIN_EMAILS (default admin@example.com)
+    E2E_ADMIN_PASSWORD password for that admin (default admin-password-123)
 """
 
 import asyncio
@@ -20,6 +21,7 @@ BASE_URL = os.getenv("E2E_BASE_URL", "http://localhost:8080")
 AWS_ENDPOINT = os.getenv("E2E_AWS_ENDPOINT", "http://localhost:4566")
 ADMIN_EMAIL = os.getenv("E2E_ADMIN_EMAIL", "admin@example.com")
 PASSWORD = "e2e-password-123"
+ADMIN_PASSWORD = os.getenv("E2E_ADMIN_PASSWORD", "admin-password-123")
 
 
 @pytest.fixture(scope="session")
@@ -38,19 +40,21 @@ async def http() -> AsyncIterator[httpx.AsyncClient]:
         yield client
 
 
-async def register_and_login(http: httpx.AsyncClient, email: str) -> dict[str, str]:
+async def register_and_login(
+    http: httpx.AsyncClient, email: str, password: str = PASSWORD
+) -> dict[str, str]:
     resp = await http.post(
-        "/auth/register", json={"email": email, "password": PASSWORD, "full_name": "E2E"}
+        "/auth/register", json={"email": email, "password": password, "full_name": "E2E"}
     )
     assert resp.status_code in (201, 409), resp.text  # admin may already exist
-    login = await http.post("/auth/login", json={"email": email, "password": PASSWORD})
+    login = await http.post("/auth/login", json={"email": email, "password": password})
     assert login.status_code == 200, login.text
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 
 @pytest.fixture(scope="session")
 async def admin(http: httpx.AsyncClient) -> dict[str, str]:
-    return await register_and_login(http, ADMIN_EMAIL)
+    return await register_and_login(http, ADMIN_EMAIL, ADMIN_PASSWORD)
 
 
 @pytest.fixture

@@ -46,6 +46,7 @@ ignore = [
 "**/tests/**" = ["S101", "S105", "S106", "S311", "E501"]
 "**/migrations/**" = ["E501"]
 "**/shop_common/testing.py" = ["S101", "S608"]
+"scripts/**" = ["S101", "S603", "S607", "T201"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "shop_common"]

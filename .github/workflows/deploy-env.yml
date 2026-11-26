@@ -1,0 +1,62 @@
+name: Deploy environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      image_tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: ${{ inputs.environment }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.out.outputs.url }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
+      TF_DIR: infra/terraform/envs/${{ inputs.environment }}
+      TF_VAR_image_tag: ${{ inputs.image_tag }}
+      TF_VAR_aws_region: ${{ vars.AWS_REGION || 'eu-central-1' }}
+      TF_VAR_admin_emails: ${{ vars.ADMIN_EMAILS || '[]' }}
+      TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS || '[]' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.image_tag }}
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }} # environment-scoped variable
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.2"
+          terraform_wrapper: false
+
+      - name: Terraform apply (infrastructure)
+        run: |
+          terraform -chdir="$TF_DIR" init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="region=$AWS_REGION"
+          terraform -chdir="$TF_DIR" apply -input=false -auto-approve
+          terraform -chdir="$TF_DIR" output -json deploy_config > deploy-config.json
+
+      - name: Bootstrap DB, migrate, roll out services
+        run: scripts/deploy.sh deploy-config.json "${{ steps.ecr.outputs.registry }}" "${{ inputs.image_tag }}"
+
+      - id: out
+        name: Smoke test
+        run: |
+          url="http://$(terraform -chdir="$TF_DIR" output -raw alb_dns_name)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          scripts/smoke.sh "$url"

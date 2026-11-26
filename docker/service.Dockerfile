@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # One Dockerfile for every service:  docker build -f docker/service.Dockerfile --build-arg SERVICE=users .
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+ARG PYTHON_IMAGE=python:3.12-slim-trixie
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.32
 
 FROM ${UV_IMAGE} AS uv
@@ -44,6 +44,15 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     SERVICE_NAME=${SERVICE}
+# Pick up Debian security fixes released after the base image was built (CI images are
+# scanned by Trivy and must have no fixable HIGH/CRITICAL CVEs). APT_UPGRADE=false only
+# for offline/sandboxed local builds.
+ARG APT_UPGRADE=true
+RUN if [ "$APT_UPGRADE" = "true" ]; then \
+      apt-get update --error-on=any \
+      && apt-get upgrade -y --no-install-recommends \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 COPY --from=builder /opt/venv /opt/venv

@@ -114,6 +114,8 @@ services:
       DB_HOST: users-db
       DB_NAME: users
       ADMIN_EMAILS: ${ADMIN_EMAILS:-["admin@example.com"]}
+      # Local runs share one client IP (demo + e2e); production keeps the default of 5/min.
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-60}
     depends_on:
       users-migrate: { condition: service_completed_successfully }
 

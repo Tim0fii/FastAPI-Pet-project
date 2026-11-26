@@ -1,0 +1,97 @@
+name: CD
+
+# Runs after CI succeeded on main: push images -> staging -> (manual approval) -> production.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC -> AWS STS (no long-lived AWS keys)
+
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
+  TERRAFORM_VERSION: "1.17.2"
+  IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  guard:
+    name: Should deploy?
+    runs-on: ubuntu-24.04
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_run" && "${{ github.event.workflow_run.conclusion }}" != "success" ]]; then
+            echo "CI did not succeed; skipping"; echo "enabled=false" >> "$GITHUB_OUTPUT"
+          elif [[ -z "${{ vars.AWS_CI_ROLE_ARN }}" ]]; then
+            echo "::notice::AWS is not configured (vars.AWS_CI_ROLE_ARN); see README 'Deploy to AWS'"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  push-images:
+    name: Push image (${{ matrix.service }})
+    needs: guard
+    if: needs.guard.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        service: [users, catalog, orders, notifications]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.IMAGE_TAG }}
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Skip if the image already exists (ECR tags are immutable)
+        id: exists
+        run: |
+          if aws ecr describe-images --repository-name "shop/${{ matrix.service }}" \
+               --image-ids imageTag="$IMAGE_TAG" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@v4
+        if: steps.exists.outputs.found != 'true'
+      - uses: docker/build-push-action@v7
+        if: steps.exists.outputs.found != 'true'
+        with:
+          context: .
+          file: docker/service.Dockerfile
+          build-args: SERVICE=${{ matrix.service }}
+          push: true
+          provenance: true
+          sbom: true
+          tags: ${{ steps.ecr.outputs.registry }}/shop/${{ matrix.service }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: push-images
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: staging
+      image_tag: ${{ github.event.workflow_run.head_sha || github.sha }}
+    secrets: inherit
+
+  deploy-production:
+    name: Deploy to production
+    needs: deploy-staging
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: production # protected environment: requires manual approval
+      image_tag: ${{ github.event.workflow_run.head_sha || github.sha }}
+    secrets: inherit
